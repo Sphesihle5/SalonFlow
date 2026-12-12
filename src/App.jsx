@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { supabase } from './lib/supabaseClient';
 import './App.css';
@@ -36,7 +37,7 @@ function formatEstimatedTime(value) {
 }
 
 function App() {
-  // The staff page (login + dashboard) lives at /staff, away from customers
+  // The staff page (login + dashboard) lives at /staff
   const isStaffPage = window.location.pathname.startsWith('/staff');
 
   const [services, setServices] = useState([]);
@@ -74,6 +75,7 @@ function App() {
   const [joinSpecialistId, setJoinSpecialistId] = useState(null);
   const [joinServiceId, setJoinServiceId] = useState('');
   const [joinName, setJoinName] = useState('');
+  const [joinPhone, setJoinPhone] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
   const [joinResult, setJoinResult] = useState(null);
@@ -265,7 +267,6 @@ function App() {
 
     let estimatedAvailableAt = null;
 
-    // Available specialists do not need an estimated return time
     if (selectedAvailability !== 'Available' && !estimateUnknown) {
       if (!estimateDateTime) {
         setAvailabilityError(
@@ -318,7 +319,6 @@ function App() {
 
       if (error) throw error;
 
-      // Update the specialist dashboard
       setCurrentSpecialist(data);
 
       setEstimateDateTime(
@@ -331,7 +331,6 @@ function App() {
         'Your availability information has been updated successfully!'
       );
 
-      // Refresh public homepage information
       const { data: publicData, error: publicError } =
         await supabase.rpc('get_public_availability');
 
@@ -363,7 +362,9 @@ function App() {
 
     const { data, error } = await supabase
       .from('queue_entries')
-      .select('id, customer_name, service_id, queue_position, status, created_at')
+      .select(
+        'id, customer_name, phone_number, service_id, queue_position, status, created_at'
+      )
       .eq('specialist_id', specialistId)
       .in('status', ['Waiting', 'In Progress'])
       .order('queue_position', { ascending: true });
@@ -402,7 +403,6 @@ function App() {
     } else {
       await loadQueue(currentSpecialist.id);
 
-      // Refresh the public waiting counts
       const { data: publicData, error: publicError } =
         await supabase.rpc('get_public_availability');
 
@@ -418,10 +418,10 @@ function App() {
   function openJoinForm(specialist) {
     setJoinSpecialistId(specialist.specialist_id);
     setJoinName('');
+    setJoinPhone('');
     setJoinError('');
     setJoinResult(null);
 
-    // Pre-select the service the customer already filtered by (if offered)
     const preselected = services.find(
       (service) =>
         service.name === selectedService &&
@@ -431,10 +431,12 @@ function App() {
     setJoinServiceId(preselected ? preselected.id : '');
   }
 
+  // Close the join-queue form and clear customer information
   function closeJoinForm() {
     setJoinSpecialistId(null);
     setJoinServiceId('');
     setJoinName('');
+    setJoinPhone('');
     setJoinError('');
     setJoinResult(null);
   }
@@ -457,13 +459,34 @@ function App() {
       return;
     }
 
+    // Clean and normalise the South African phone number
+    let cleanPhone = joinPhone.trim().replace(/[\s()-]/g, '');
+
+    if (cleanPhone.startsWith('+27')) {
+      cleanPhone = '0' + cleanPhone.slice(3);
+    } else if (cleanPhone.startsWith('27')) {
+      cleanPhone = '0' + cleanPhone.slice(2);
+    }
+
+    // Validate South African mobile numbers
+    const phonePattern = /^0[6-8][0-9]{8}$/;
+
+    if (!phonePattern.test(cleanPhone)) {
+      setJoinError(
+        'Please enter a valid South African mobile number, e.g. 0821234567.'
+      );
+      return;
+    }
+
     setJoining(true);
 
     try {
+      // Call the four-parameter phone-aware database function
       const { data, error } = await supabase.rpc('join_queue', {
         p_specialist_id: specialist.specialist_id,
         p_service_id: joinServiceId,
         p_customer_name: cleanName,
+        p_phone: cleanPhone,
       });
 
       if (error) throw error;
@@ -937,6 +960,39 @@ function App() {
                             {serviceName} · {entry.status}
                           </p>
 
+                          {entry.phone_number ? (
+                            <p
+                              style={{
+                                marginBottom: '12px',
+                                fontSize: '14px',
+                              }}
+                            >
+                              <strong>Phone:</strong>{' '}
+                              {entry.phone_number}
+                              {' · '}
+                              <a
+                                href={`tel:${entry.phone_number}`}
+                                style={{
+                                  color: '#6d28d9',
+                                  fontWeight: '600',
+                                  textDecoration: 'none',
+                                }}
+                              >
+                                Call customer
+                              </a>
+                            </p>
+                          ) : (
+                            <p
+                              style={{
+                                color: '#888',
+                                fontSize: '13px',
+                                marginBottom: '12px',
+                              }}
+                            >
+                              Phone number unavailable
+                            </p>
+                          )}
+
                           <div
                             style={{
                               display: 'flex',
@@ -1024,413 +1080,458 @@ function App() {
         )}
 
         {!isStaffPage && (
-        <>
-        <section className="hero">
-          <div className="hero-content">
-            <span className="eyebrow">
-              YOUR SALON, WITHOUT THE GUESSWORK
-            </span>
+          <>
+            <section className="hero">
+              <div className="hero-content">
+                <span className="eyebrow">
+                  YOUR SALON, WITHOUT THE GUESSWORK
+                </span>
 
-            <h1>
-              Find your style.
-              <br />
-              <span>Know before you go.</span>
-            </h1>
+                <h1>
+                  Find your style.
+                  <br />
+                  <span>Know before you go.</span>
+                </h1>
 
-            <p>
-              Discover salon services, check your preferred specialist's
-              availability and make informed decisions before visiting.
-            </p>
+                <p>
+                  Discover salon services, check your preferred specialist's
+                  availability and make informed decisions before visiting.
+                </p>
 
-            <a href="#specialists" className="primary-button">
-              Check availability →
-            </a>
+                <a href="#specialists" className="primary-button">
+                  Check availability →
+                </a>
 
-            <div className="hero-note">
-              <span>✓</span> No appointment required
-              <span>✓</span> Availability information
-            </div>
-          </div>
+                <div className="hero-note">
+                  <span>✓</span> No appointment required
+                  <span>✓</span> Availability information
+                </div>
+              </div>
 
-          <div className="hero-visual">
-            <div className="visual-circle">
-              <span>✂</span>
-              <strong>Your style, your time.</strong>
-              <small>Discover. Check. Visit.</small>
-            </div>
-
-            <div className="floating-card">
-              <span className="online-dot"></span>
-              Specialists at a glance
-            </div>
-          </div>
-        </section>
-
-        <section className="section" id="services">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">WHAT ARE YOU LOOKING FOR?</span>
-              <h2>Explore our services</h2>
-              <p>Select a service to find the right specialist.</p>
-            </div>
-          </div>
-
-          <div className="service-grid">
-            {services.map((service) => (
-              <button
-                className={`service-card ${
-                  selectedService === service.name ? 'selected-service' : ''
-                }`}
-                key={service.id}
-                onClick={() => setSelectedService(service.name)}
-              >
-                <div className="service-icon">
-                  {service.name === 'Braiding' && '💇🏽‍♀️'}
-                  {service.name === 'Dreadlocks' && '✨'}
-                  {service.name === 'Frontal Installation' && '💁🏽‍♀️'}
-                  {service.name === 'General Hairstyling' && '✂️'}
+              <div className="hero-visual">
+                <div className="visual-circle">
+                  <span>✂</span>
+                  <strong>Your style, your time.</strong>
+                  <small>Discover. Check. Visit.</small>
                 </div>
 
-                <h3>{service.name}</h3>
-                <p>{service.description}</p>
-                <span className="service-link">Find a specialist →</span>
-              </button>
-            ))}
-          </div>
-        </section>
+                <div className="floating-card">
+                  <span className="online-dot"></span>
+                  Specialists at a glance
+                </div>
+              </div>
+            </section>
 
-        <section className="section specialist-section" id="specialists">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">CHECK BEFORE YOU VISIT</span>
+            <section className="section" id="services">
+              <div className="section-heading">
+                <div>
+                  <span className="eyebrow">WHAT ARE YOU LOOKING FOR?</span>
+                  <h2>Explore our services</h2>
+                  <p>Select a service to find the right specialist.</p>
+                </div>
+              </div>
 
-              <h2>
-                {selectedService === 'All services'
-                  ? 'Meet our specialists'
-                  : `Specialists for ${selectedService}`}
-              </h2>
+              <div className="service-grid">
+                {services.map((service) => (
+                  <button
+                    className={`service-card ${
+                      selectedService === service.name ? 'selected-service' : ''
+                    }`}
+                    key={service.id}
+                    onClick={() => setSelectedService(service.name)}
+                  >
+                    <div className="service-icon">
+                      {service.name === 'Braiding' && '💇🏽‍♀️'}
+                      {service.name === 'Dreadlocks' && '✨'}
+                      {service.name === 'Frontal Installation' && '💁🏽‍♀️'}
+                      {service.name === 'General Hairstyling' && '✂️'}
+                    </div>
 
-              <p>See who provides your preferred service.</p>
-            </div>
+                    <h3>{service.name}</h3>
+                    <p>{service.description}</p>
+                    <span className="service-link">Find a specialist →</span>
+                  </button>
+                ))}
+              </div>
+            </section>
 
-            <span className="live-label">
-              <span className="online-dot"></span>
-              Live availability
-            </span>
-          </div>
+            <section className="section specialist-section" id="specialists">
+              <div className="section-heading">
+                <div>
+                  <span className="eyebrow">CHECK BEFORE YOU VISIT</span>
 
-          {loading ? (
-            <p>Loading salon information...</p>
-          ) : error ? (
-            <p>{error}</p>
-          ) : (
-            <>
-              <div className="filter-controls">
-                <button
-                  className={`filter-button ${
-                    selectedService === 'All services'
-                      ? 'active-filter'
-                      : ''
-                  }`}
-                  onClick={() => setSelectedService('All services')}
-                >
-                  All specialists
-                </button>
+                  <h2>
+                    {selectedService === 'All services'
+                      ? 'Meet our specialists'
+                      : `Specialists for ${selectedService}`}
+                  </h2>
 
-                <span>
-                  {filteredSpecialists.length} specialist(s) found
+                  <p>See who provides your preferred service.</p>
+                </div>
+
+                <span className="live-label">
+                  <span className="online-dot"></span>
+                  Live availability
                 </span>
               </div>
 
-              <div className="specialist-grid">
-                {filteredSpecialists.length > 0 ? (
-                  filteredSpecialists.map((specialist) => (
-                    <article
-                      className="specialist-card"
-                      key={specialist.specialist_id}
+              {loading ? (
+                <p>Loading salon information...</p>
+              ) : error ? (
+                <p>{error}</p>
+              ) : (
+                <>
+                  <div className="filter-controls">
+                    <button
+                      className={`filter-button ${
+                        selectedService === 'All services'
+                          ? 'active-filter'
+                          : ''
+                      }`}
+                      onClick={() => setSelectedService('All services')}
                     >
-                      <div className="specialist-top">
-                        <div className="avatar">
-                          {getInitial(specialist.specialist_name)}
-                        </div>
+                      All specialists
+                    </button>
 
-                        <span
-                          className={`status status-${(
-                            specialist.availability || ''
-                          ).toLowerCase()}`}
+                    <span>
+                      {filteredSpecialists.length} specialist(s) found
+                    </span>
+                  </div>
+
+                  <div className="specialist-grid">
+                    {filteredSpecialists.length > 0 ? (
+                      filteredSpecialists.map((specialist) => (
+                        <article
+                          className="specialist-card"
+                          key={specialist.specialist_id}
                         >
-                          {specialist.availability}
-                        </span>
-                      </div>
+                          <div className="specialist-top">
+                            <div className="avatar">
+                              {getInitial(specialist.specialist_name)}
+                            </div>
 
-                      <h3>{specialist.specialist_name}</h3>
-
-                      <p className="specialist-services">
-                        {(specialist.services || []).join(' · ')}
-                      </p>
-
-                      {specialist.availability !== 'Available' && (
-                        <p
-                          className="estimate-note"
-                          style={{
-                            margin: '10px 0',
-                            padding: '10px 12px',
-                            background: '#f8f7fc',
-                            borderRadius: '8px',
-                            fontSize: '14px',
-                            color: '#555',
-                          }}
-                        >
-                          {specialist.estimated_available_at
-                            ? `Estimated available: ${formatEstimatedTime(
-                                specialist.estimated_available_at
-                              )}`
-                            : 'Return time not yet known'}
-                        </p>
-                      )}
-
-                      <div className="queue-info">
-                        <span>Customers waiting</span>
-                        <strong>
-                          {specialist.waiting_count ?? 0}
-                        </strong>
-                      </div>
-
-                      {specialist.availability === 'Unavailable' ? (
-                        <p
-                          style={{
-                            marginTop: '14px',
-                            textAlign: 'center',
-                            color: '#888',
-                            fontSize: '14px',
-                          }}
-                        >
-                          Not accepting customers right now
-                        </p>
-                      ) : joinSpecialistId === specialist.specialist_id ? (
-                        <div
-                          style={{
-                            marginTop: '14px',
-                            padding: '16px',
-                            background: '#f8f7fc',
-                            borderRadius: '10px',
-                          }}
-                        >
-                          {joinResult ? (
-                            <>
-                              <p
-                                style={{
-                                  color: '#15803d',
-                                  fontWeight: '600',
-                                  marginBottom: '8px',
-                                }}
-                              >
-                                You are in the queue!
-                              </p>
-
-                              <p style={{ marginBottom: '6px' }}>
-                                Status: <strong>Waiting</strong>
-                              </p>
-
-                              <p style={{ marginBottom: '14px' }}>
-                                People ahead of you:{' '}
-                                <strong>{joinResult.peopleAhead}</strong>
-                              </p>
-
-                              <button
-                                type="button"
-                                onClick={closeJoinForm}
-                                className="primary-button"
-                                style={{
-                                  width: '100%',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                Done
-                              </button>
-                            </>
-                          ) : (
-                            <form
-                              onSubmit={(e) =>
-                                handleJoinQueue(e, specialist)
-                              }
+                            <span
+                              className={`status status-${(
+                                specialist.availability || ''
+                              ).toLowerCase()}`}
                             >
-                              <label
-                                htmlFor={`join-service-${specialist.specialist_id}`}
-                                style={{
-                                  display: 'block',
-                                  marginBottom: '6px',
-                                  fontWeight: '600',
-                                }}
-                              >
-                                Service
-                              </label>
+                              {specialist.availability}
+                            </span>
+                          </div>
 
-                              <select
-                                id={`join-service-${specialist.specialist_id}`}
-                                value={joinServiceId}
-                                onChange={(e) =>
-                                  setJoinServiceId(e.target.value)
-                                }
-                                disabled={joining}
-                                style={{
-                                  width: '100%',
-                                  padding: '11px',
-                                  border: '1px solid #ddd',
-                                  borderRadius: '8px',
-                                  background: '#fff',
-                                  marginBottom: '12px',
-                                  boxSizing: 'border-box',
-                                }}
-                              >
-                                <option value="">Select a service</option>
-                                {(specialist.services || [])
-                                  .map((name) =>
-                                    services.find((s) => s.name === name)
-                                  )
-                                  .filter(Boolean)
-                                  .map((service) => (
-                                    <option
-                                      key={service.id}
-                                      value={service.id}
-                                    >
-                                      {service.name}
-                                    </option>
-                                  ))}
-                              </select>
+                          <h3>{specialist.specialist_name}</h3>
 
-                              <label
-                                htmlFor={`join-name-${specialist.specialist_id}`}
-                                style={{
-                                  display: 'block',
-                                  marginBottom: '6px',
-                                  fontWeight: '600',
-                                }}
-                              >
-                                Your name
-                              </label>
+                          <p className="specialist-services">
+                            {(specialist.services || []).join(' · ')}
+                          </p>
 
-                              <input
-                                id={`join-name-${specialist.specialist_id}`}
-                                type="text"
-                                value={joinName}
-                                onChange={(e) =>
-                                  setJoinName(e.target.value)
-                                }
-                                placeholder="Enter your name"
-                                maxLength={50}
-                                disabled={joining}
-                                style={{
-                                  width: '100%',
-                                  padding: '11px',
-                                  border: '1px solid #ddd',
-                                  borderRadius: '8px',
-                                  marginBottom: '12px',
-                                  boxSizing: 'border-box',
-                                }}
-                              />
-
-                              {joinError && (
-                                <p
-                                  style={{
-                                    color: '#dc2626',
-                                    marginBottom: '12px',
-                                    fontSize: '14px',
-                                  }}
-                                >
-                                  {joinError}
-                                </p>
-                              )}
-
-                              <button
-                                type="submit"
-                                disabled={joining}
-                                className="primary-button"
-                                style={{
-                                  width: '100%',
-                                  border: 'none',
-                                  cursor: joining
-                                    ? 'not-allowed'
-                                    : 'pointer',
-                                  opacity: joining ? 0.6 : 1,
-                                }}
-                              >
-                                {joining ? 'Joining...' : 'Join queue'}
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={closeJoinForm}
-                                disabled={joining}
-                                style={{
-                                  width: '100%',
-                                  padding: '10px',
-                                  marginTop: '8px',
-                                  background: 'transparent',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                Cancel
-                              </button>
-                            </form>
+                          {specialist.availability !== 'Available' && (
+                            <p
+                              className="estimate-note"
+                              style={{
+                                margin: '10px 0',
+                                padding: '10px 12px',
+                                background: '#f8f7fc',
+                                borderRadius: '8px',
+                                fontSize: '14px',
+                                color: '#555',
+                              }}
+                            >
+                              {specialist.estimated_available_at
+                                ? `Estimated available: ${formatEstimatedTime(
+                                    specialist.estimated_available_at
+                                  )}`
+                                : 'Return time not yet known'}
+                            </p>
                           )}
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => openJoinForm(specialist)}
-                          className="primary-button"
-                          style={{
-                            width: '100%',
-                            marginTop: '14px',
-                            border: 'none',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Join queue
-                        </button>
-                      )}
 
-                      <p className="update-note">
-                        Information from THOBILE’S HAIR Salon
-                      </p>
-                    </article>
-                  ))
-                ) : (
-                  <p>No specialists currently provide this service.</p>
-                )}
+                          <div className="queue-info">
+                            <span>Customers waiting</span>
+                            <strong>
+                              {specialist.waiting_count ?? 0}
+                            </strong>
+                          </div>
+
+                          {specialist.availability === 'Unavailable' ? (
+                            <p
+                              style={{
+                                marginTop: '14px',
+                                textAlign: 'center',
+                                color: '#888',
+                                fontSize: '14px',
+                              }}
+                            >
+                              Not accepting customers right now
+                            </p>
+                          ) : joinSpecialistId === specialist.specialist_id ? (
+                            <div
+                              style={{
+                                marginTop: '14px',
+                                padding: '16px',
+                                background: '#f8f7fc',
+                                borderRadius: '10px',
+                              }}
+                            >
+                              {joinResult ? (
+                                <>
+                                  <p
+                                    style={{
+                                      color: '#15803d',
+                                      fontWeight: '600',
+                                      marginBottom: '8px',
+                                    }}
+                                  >
+                                    You are in the queue!
+                                  </p>
+
+                                  <p style={{ marginBottom: '6px' }}>
+                                    Status: <strong>Waiting</strong>
+                                  </p>
+
+                                  <p style={{ marginBottom: '14px' }}>
+                                    People ahead of you:{' '}
+                                    <strong>{joinResult.peopleAhead}</strong>
+                                  </p>
+
+                                  <button
+                                    type="button"
+                                    onClick={closeJoinForm}
+                                    className="primary-button"
+                                    style={{
+                                      width: '100%',
+                                      border: 'none',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    Done
+                                  </button>
+                                </>
+                              ) : (
+                                <form
+                                  onSubmit={(e) =>
+                                    handleJoinQueue(e, specialist)
+                                  }
+                                >
+                                  <label
+                                    htmlFor={`join-service-${specialist.specialist_id}`}
+                                    style={{
+                                      display: 'block',
+                                      marginBottom: '6px',
+                                      fontWeight: '600',
+                                    }}
+                                  >
+                                    Service
+                                  </label>
+
+                                  <select
+                                    id={`join-service-${specialist.specialist_id}`}
+                                    value={joinServiceId}
+                                    onChange={(e) =>
+                                      setJoinServiceId(e.target.value)
+                                    }
+                                    disabled={joining}
+                                    style={{
+                                      width: '100%',
+                                      padding: '11px',
+                                      border: '1px solid #ddd',
+                                      borderRadius: '8px',
+                                      background: '#fff',
+                                      marginBottom: '12px',
+                                      boxSizing: 'border-box',
+                                    }}
+                                  >
+                                    <option value="">Select a service</option>
+                                    {(specialist.services || [])
+                                      .map((name) =>
+                                        services.find((s) => s.name === name)
+                                      )
+                                      .filter(Boolean)
+                                      .map((service) => (
+                                        <option
+                                          key={service.id}
+                                          value={service.id}
+                                        >
+                                          {service.name}
+                                        </option>
+                                      ))}
+                                  </select>
+
+                                  <label
+                                    htmlFor={`join-name-${specialist.specialist_id}`}
+                                    style={{
+                                      display: 'block',
+                                      marginBottom: '6px',
+                                      fontWeight: '600',
+                                    }}
+                                  >
+                                    Your name
+                                  </label>
+
+                                  <input
+                                    id={`join-name-${specialist.specialist_id}`}
+                                    type="text"
+                                    value={joinName}
+                                    onChange={(e) =>
+                                      setJoinName(e.target.value)
+                                    }
+                                    placeholder="Enter your name"
+                                    maxLength={50}
+                                    disabled={joining}
+                                    required
+                                    style={{
+                                      width: '100%',
+                                      padding: '11px',
+                                      border: '1px solid #ddd',
+                                      borderRadius: '8px',
+                                      marginBottom: '12px',
+                                      boxSizing: 'border-box',
+                                    }}
+                                  />
+
+                                  <label
+                                    htmlFor={`join-phone-${specialist.specialist_id}`}
+                                    style={{
+                                      display: 'block',
+                                      marginBottom: '6px',
+                                      fontWeight: '600',
+                                    }}
+                                  >
+                                    Mobile number
+                                  </label>
+
+                                  <input
+                                    id={`join-phone-${specialist.specialist_id}`}
+                                    type="tel"
+                                    value={joinPhone}
+                                    onChange={(e) =>
+                                      setJoinPhone(e.target.value)
+                                    }
+                                    placeholder="e.g. 0821234567"
+                                    maxLength={16}
+                                    autoComplete="tel"
+                                    disabled={joining}
+                                    required
+                                    style={{
+                                      width: '100%',
+                                      padding: '11px',
+                                      border: '1px solid #ddd',
+                                      borderRadius: '8px',
+                                      marginBottom: '6px',
+                                      boxSizing: 'border-box',
+                                    }}
+                                  />
+
+                                  <p
+                                    style={{
+                                      color: '#666',
+                                      fontSize: '12px',
+                                      marginBottom: '12px',
+                                    }}
+                                  >
+                                    Only the specialist will see your number,
+                                    to confirm you are coming.
+                                  </p>
+
+                                  {joinError && (
+                                    <p
+                                      style={{
+                                        color: '#dc2626',
+                                        marginBottom: '12px',
+                                        fontSize: '14px',
+                                      }}
+                                    >
+                                      {joinError}
+                                    </p>
+                                  )}
+
+                                  <button
+                                    type="submit"
+                                    disabled={joining}
+                                    className="primary-button"
+                                    style={{
+                                      width: '100%',
+                                      border: 'none',
+                                      cursor: joining
+                                        ? 'not-allowed'
+                                        : 'pointer',
+                                      opacity: joining ? 0.6 : 1,
+                                    }}
+                                  >
+                                    {joining ? 'Joining...' : 'Join queue'}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={closeJoinForm}
+                                    disabled={joining}
+                                    style={{
+                                      width: '100%',
+                                      padding: '10px',
+                                      marginTop: '8px',
+                                      background: 'transparent',
+                                      border: 'none',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                </form>
+                              )}
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openJoinForm(specialist)}
+                              className="primary-button"
+                              style={{
+                                width: '100%',
+                                marginTop: '14px',
+                                border: 'none',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Join queue
+                            </button>
+                          )}
+
+                          <p className="update-note">
+                            Information from THOBILE’S HAIR Salon
+                          </p>
+                        </article>
+                      ))
+                    ) : (
+                      <p>No specialists currently provide this service.</p>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+
+            <section className="how-section" id="how-it-works">
+              <span className="eyebrow">SIMPLE AND CONVENIENT</span>
+              <h2>How it works</h2>
+
+              <div className="steps">
+                <div>
+                  <span>01</span>
+                  <h3>Choose a service</h3>
+                  <p>Find the hair service you need.</p>
+                </div>
+
+                <div>
+                  <span>02</span>
+                  <h3>Check availability</h3>
+                  <p>See which specialists are available.</p>
+                </div>
+
+                <div>
+                  <span>03</span>
+                  <h3>Plan your visit</h3>
+                  <p>Use the information to decide when to visit.</p>
+                </div>
               </div>
-            </>
-          )}
-        </section>
-
-        <section className="how-section" id="how-it-works">
-          <span className="eyebrow">SIMPLE AND CONVENIENT</span>
-          <h2>How it works</h2>
-
-          <div className="steps">
-            <div>
-              <span>01</span>
-              <h3>Choose a service</h3>
-              <p>Find the hair service you need.</p>
-            </div>
-
-            <div>
-              <span>02</span>
-              <h3>Check availability</h3>
-              <p>See which specialists are available.</p>
-            </div>
-
-            <div>
-              <span>03</span>
-              <h3>Plan your visit</h3>
-              <p>Use the information to decide when to visit.</p>
-            </div>
-          </div>
-        </section>
-        </>
+            </section>
+          </>
         )}
       </main>
 
