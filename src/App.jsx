@@ -36,6 +36,9 @@ function formatEstimatedTime(value) {
 }
 
 function App() {
+  // The staff page (login + dashboard) lives at /staff, away from customers
+  const isStaffPage = window.location.pathname.startsWith('/staff');
+
   const [services, setServices] = useState([]);
   const [specialists, setSpecialists] = useState([]);
   const [selectedService, setSelectedService] = useState('All services');
@@ -503,17 +506,23 @@ function App() {
   return (
     <div className="app">
       <header className="navbar">
-        <a href="#" className="logo">
-          Salon<span>Flow</span>
+        <a href={isStaffPage ? '/staff' : '/'} className="logo">
+          THOBILE’S <span>HAIR Salon</span>
         </a>
 
-        <nav>
-          <a href="#services">Services</a>
-          <a href="#specialists">Specialists</a>
-          <a href="#how-it-works">How it works</a>
-        </nav>
+        {isStaffPage ? (
+          <nav>
+            <a href="/">← Back to customer site</a>
+          </nav>
+        ) : (
+          <nav>
+            <a href="#services">Services</a>
+            <a href="#specialists">Specialists</a>
+            <a href="#how-it-works">How it works</a>
+          </nav>
+        )}
 
-        {session ? (
+        {isStaffPage && session && (
           <button
             className="nav-button"
             onClick={handleLogout}
@@ -521,20 +530,12 @@ function App() {
           >
             Log out
           </button>
-        ) : (
-          <button
-            className="nav-button"
-            onClick={() => setShowLogin(!showLogin)}
-            style={{ cursor: 'pointer', border: 'none' }}
-          >
-            Specialist login
-          </button>
         )}
       </header>
 
       <main>
         {/* Specialist login section */}
-        {showLogin && !session && (
+        {isStaffPage && !session && (
           <section
             style={{
               maxWidth: '450px',
@@ -624,29 +625,24 @@ function App() {
                 {loginLoading ? 'Signing in...' : 'Sign in'}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLogin(false);
-                  setLoginError('');
-                }}
+              <a
+                href="/"
                 style={{
-                  width: '100%',
+                  display: 'block',
+                  textAlign: 'center',
                   padding: '12px',
                   marginTop: '10px',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
+                  color: '#666',
                 }}
               >
-                Cancel
-              </button>
+                ← Back to customer site
+              </a>
             </form>
           </section>
         )}
 
         {/* Specialist dashboard */}
-        {session && (
+        {isStaffPage && session && (
           <section
             style={{
               maxWidth: '900px',
@@ -663,7 +659,7 @@ function App() {
                 <h2>Welcome, {currentSpecialist.full_name}!</h2>
 
                 <p style={{ marginTop: '8px' }}>
-                  Welcome to your SalonFlow specialist dashboard.
+                  Welcome to your specialist dashboard.
                 </p>
 
                 <div style={{ marginTop: '20px' }}>
@@ -1027,6 +1023,8 @@ function App() {
           </section>
         )}
 
+        {!isStaffPage && (
+        <>
         <section className="hero">
           <div className="hero-content">
             <span className="eyebrow">
@@ -1396,7 +1394,7 @@ function App() {
                       )}
 
                       <p className="update-note">
-                        Information from SalonFlow
+                        Information from THOBILE’S HAIR Salon
                       </p>
                     </article>
                   ))
@@ -1410,7 +1408,7 @@ function App() {
 
         <section className="how-section" id="how-it-works">
           <span className="eyebrow">SIMPLE AND CONVENIENT</span>
-          <h2>How SalonFlow works</h2>
+          <h2>How it works</h2>
 
           <div className="steps">
             <div>
@@ -1432,14 +1430,16 @@ function App() {
             </div>
           </div>
         </section>
+        </>
+        )}
       </main>
 
       <footer>
         <a href="#" className="logo">
-          Salon<span>Flow</span>
+          THOBILE’S <span>HAIR Salon</span>
         </a>
         <p>Find your style. Know before you go.</p>
-        <small>© 2026 SalonFlow. All rights reserved.</small>
+        <small>© 2026 THOBILE’S HAIR Salon. All rights reserved.</small>
       </footer>
     </div>
   );
